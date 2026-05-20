@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Unggah Lampiran</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+<!-- Header -->
+<div style="text-align:center;width:100%;max-width:500px;">
+  <div style="display:inline-flex;align-items:center;gap:6px;background:#dbeafe;color:#2563eb;
+              font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+              padding:4px 14px;border-radius:999px;margin-bottom:10px;">
+    📁 Sistem Berkas
+  </div>
+  <h2 style="font-size:24px;font-weight:800;color:#1e293b;margin-bottom:4px;">Unggah Lampiran</h2>
+  <p class="subtitle">Format yang didukung: JPG, JPEG, PNG, GIF (Maks. 500KB)</p>
+</div>
+
+<!-- Upload Card -->
+<div class="container">
+
+  <!-- Drop Zone -->
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/jpeg,image/jpg,image/png,image/gif"/>
+    <div class="drop-icon">🖼️</div>
+    <h3>Klik atau seret gambar ke sini</h3>
+    <p>Pilih file gambar dari perangkat Anda</p>
+    <div class="format-tags">
+      <span class="format-tag">JPG</span>
+      <span class="format-tag">JPEG</span>
+      <span class="format-tag">PNG</span>
+      <span class="format-tag">GIF</span>
+      <span class="format-tag">Maks. 500KB</span>
+    </div>
+  </div>
+
+  <!-- Validation Hint -->
+  <div class="hint" id="validHint"></div>
+
+  <!-- Preview -->
+  <div class="preview-section" id="previewSection">
+    <div class="preview-label">Pratinjau Gambar</div>
+    <div class="preview-box">
+      <img id="previewImg" src="" alt="Pratinjau"/>
+    </div>
+    <div class="file-info-bar">
+      <span class="fname" id="previewName"></span>
+      <span id="previewMeta"></span>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bg">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-text" id="progressText">Mengunggah…</div>
+  </div>
+
+  <!-- Upload Button -->
+  <button class="btn btn-primary" id="btnUpload" onclick="doUpload()" disabled>
+    ⬆ Unggah Sekarang
+  </button>
+
+  <a href="lihat_file.php" class="link-small">Lihat Daftar Berkas Terunggah →</a>
+</div>
+
+<script>
+  let selectedFile = null;
+
+  /* Drag & Drop */
+  const dz = document.getElementById('dropZone');
+  dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', ()  => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  document.getElementById('fileInput').addEventListener('change', e => {
+    if (e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    const allowed  = ['image/jpeg','image/jpg','image/png','image/gif'];
+    const maxBytes = 500 * 1024;
+    const hint     = document.getElementById('validHint');
+
+    if (!allowed.includes(file.type)) {
+      showHint('error', '⚠ Format tidak didukung. Gunakan JPG, JPEG, PNG, atau GIF.');
+      resetPreview(); return;
+    }
+    if (file.size > maxBytes) {
+      showHint('error', '⚠ Ukuran terlalu besar. Maks 500KB. File Anda: ' + fmtSize(file.size));
+      resetPreview(); return;
+    }
+
+    showHint('success', '✓ File valid — ' + file.name + ' (' + fmtSize(file.size) + ')');
+    selectedFile = file;
+
+    const r = new FileReader();
+    r.onload = ev => {
+      document.getElementById('previewImg').src = ev.target.result;
+      document.getElementById('previewName').textContent = file.name;
+      document.getElementById('previewMeta').textContent = fmtSize(file.size) + ' · ' + file.type.split('/')[1].toUpperCase();
+      document.getElementById('previewSection').style.display = 'block';
+      document.getElementById('btnUpload').disabled = false;
+    };
+    r.readAsDataURL(file);
+  }
+
+  async function doUpload() {
+    if (!selectedFile) return;
+    const btn = document.getElementById('btnUpload');
+    const pw  = document.getElementById('progressWrap');
+    const pf  = document.getElementById('progressFill');
+    const pt  = document.getElementById('progressText');
+
+    btn.disabled = true;
+    btn.textContent = 'Mengunggah…';
+    pw.style.display = 'block';
+
+    let p = 0;
+    const timer = setInterval(() => {
+      p += Math.random() * 20; if (p > 85) p = 85;
+      pf.style.width = p + '%';
+      pt.textContent = 'Mengunggah… ' + Math.floor(p) + '%';
+    }, 120);
+
+    const fd = new FormData();
+    fd.append('action', 'upload');
+    fd.append('file', selectedFile);
+
+    try {
+      const res  = await fetch('upload.php', { method:'POST', body: fd });
+      const data = await res.json();
+      clearInterval(timer);
+      pf.style.width = '100%';
+      pt.textContent = '100%';
+      setTimeout(() => { pw.style.display='none'; pf.style.width='0%'; }, 800);
+
+      if (data.success) {
+        toast('success', '✓ ' + data.message);
+        selectedFile = null;
+        document.getElementById('fileInput').value = '';
+        resetPreview();
+        showHint('success', '✓ Upload berhasil! Silakan unggah file lain.');
+        btn.textContent = '⬆ Unggah Sekarang';
+      } else {
+        toast('error', '✗ ' + data.message);
+        btn.textContent = '⬆ Unggah Sekarang';
+        btn.disabled = false;
+      }
+    } catch {
+      clearInterval(timer);
+      toast('error', '✗ Gagal terhubung ke server.');
+      btn.textContent = '⬆ Unggah Sekarang';
+      btn.disabled = false;
+    }
+  }
+
+  function resetPreview() {
+    selectedFile = null;
+    document.getElementById('previewSection').style.display = 'none';
+    document.getElementById('btnUpload').disabled = true;
+  }
+
+  function showHint(type, msg) {
+    const h = document.getElementById('validHint');
+    h.className = 'hint ' + type;
+    h.textContent = msg;
+    h.style.display = 'block';
+  }
+
+  function fmtSize(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+    return (b/1024/1024).toFixed(2) + ' MB';
+  }
+
+  function toast(type, msg) {
+    const c  = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.textContent = msg;
+    c.appendChild(el);
+    setTimeout(() => {
+      el.style.animation = 'slideOut .3s ease both';
+      setTimeout(() => el.remove(), 300);
+    }, 3200);
+  }
+</script>
+</body>
+</html>
